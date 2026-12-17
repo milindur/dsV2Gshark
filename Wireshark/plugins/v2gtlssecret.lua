@@ -47,10 +47,7 @@ local ef_bad_version =
     expert.severity.WARN
 )
 
-local tmpDir = os.getenv("TEMP")
-if tmpDir == nil then
-    tmpDir = "/tmp/"
-end
+local tmpDir = os.getenv("TEMP") or os.getenv("XDG_RUNTIME_DIR") or os.getenv("TMPDIR") or "/tmp"
 local tls_secret_path = tmpDir .. "/wireshark_v2g_tls_keylogfile.txt"
 
 local frame_numbers = {} -- save the numbers of the frames including TLS secrets
@@ -119,7 +116,6 @@ local v2gtlssecret_dissector = function(buf, pinfo, root)
     -- check if path to 'keylog_file' is not set, use default path defined in this script
     if get_preference("tls.keylog_file") == "" then
         set_preference("tls.keylog_file", tls_secret_path)
-        apply_preferences()
     end
 
     -- write TLS secret only once and restart dissector once
@@ -183,11 +179,9 @@ local v2gtlssecret_dissector = function(buf, pinfo, root)
                 table.insert(frame_numbers, pinfo.number) -- add frame number to table
                 file:close(file)
 
-                -- start TLS dissector again to decrypt application data
+                -- Only the GUI can redissect packets. TShark reads the key log on its next run.
                 if gui_enabled() then
                     redissect_packets()
-                else
-                    reload_lua_plugins()
                 end
             end
         end
@@ -202,5 +196,9 @@ end
 -- initialization routine
 function p_v2gtlssecret.init()
     frame_numbers = {}
+    if not gui_enabled() and not tmpDir:match("^/tmp/*$") and v2gcommon.check_version(min_wireshark_version)
+        and get_preference("tls.keylog_file") == "" and Dir.exists(tls_secret_path) == false then
+        set_preference("tls.keylog_file", tls_secret_path)
+    end
 end
 p_v2gtlssecret:register_heuristic("udp", v2gtlssecret_dissector)

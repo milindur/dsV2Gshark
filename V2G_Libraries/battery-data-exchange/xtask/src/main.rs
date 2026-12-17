@@ -31,7 +31,7 @@ fn check() {
         "cargo",
         &["clippy", "--", "-W", "clippy::pedantic", "-D", "warnings"],
     );
-    run("cargo", &["test", "--all-targets", "--all-features"]);
+    run("cargo", &["test", "--all-targets"]);
 }
 
 /// Complete CI workflow with

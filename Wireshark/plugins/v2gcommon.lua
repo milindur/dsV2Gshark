@@ -23,16 +23,12 @@ function v2gcommon.load_v2gLib()
     -- returns v2gLib object or nil if not found
     local library_module = "luaopen_v2gLib"
     local library_base_file = "v2gLib"
-    local library_file
-    if _VERSION == "Lua 5.1" then
-        library_file = library_base_file .. "_51"
-    elseif _VERSION == "Lua 5.2" then
-        library_file = library_base_file .. "_52"
-    elseif _VERSION == "Lua 5.3" then
-        library_file = library_base_file .. "_53"
-    elseif _VERSION == "Lua 5.4" then
-        library_file = library_base_file .. "_54"
+    local minor = _VERSION:match("^Lua 5%.([1-5])$")
+    if not minor then
+        print("Unsupported Lua version: " .. _VERSION)
+        return nil
     end
+    local library_file = library_base_file .. "_5" .. minor
     if v2gcommon.is_windows() == false then
         library_file = library_file .. ".so"
         library_base_file = library_base_file .. ".so"

@@ -17,43 +17,42 @@ if not exist "%~1" (
 )
 
 set "dir=%~1"
-set "highest_version=0"
-set "highest_file="
-
-:: Check if the directory exists
-if not exist "%dir%" (
-    echo Directory does not exist: %dir%
-    goto :eof
-)
+set "built="
 
 :: Loop over all Lua binaries
 for /f "delims=" %%F in ('dir /b /a-d "%dir%\lua*.dll" 2^>nul') do (
-    set "fullpath=%dir%\%%F"
     set "filename=%%F"
-    set "version=!filename:~3,-4!"
-    set "cleanversion=!version:.=!"
+    if /I "%%F"=="lua.dll" (
+        set "cleanversion=55"
+        set "headers=52"
+    ) else (
+        set "version=!filename:~3,-4!"
+        set "cleanversion=!version:.=!"
+        set "headers=!cleanversion!"
+    )
 
     echo Detected Lua !cleanversion! in %dir%
 
     :: create v2gLib for detected Lua version
     set LFLAGS_WIRESHARK_DIR=-L"%dir%"
-    set IFLAGS_LUA=-I"../Third_Party/lua/lua-!cleanversion!/include"
+    set IFLAGS_LUA=-I"../Third_Party/lua/lua-!headers!/include"
     set BINARY_OUT_NAME=v2gLib_!cleanversion!.dll
-    if !cleanversion! EQU 51 (
-        set LFLAGS_LUA=-llua5.1
-    ) else (
-        set LFLAGS_LUA=-llua!cleanversion!
-    )
+    set LFLAGS_LUA=-l%%~nF
 
     make clean-obj all
 
-    if %ERRORLEVEL% NEQ 0 (
+    if errorlevel 1 (
         echo failed to build v2gLib for !cleanversion!!
         exit /B 1
     ) else (
+        set "built=1"
         echo successfully built v2gLib for Lua !cleanversion!!
     )
 )
 
+if not defined built (
+    echo No Lua DLL found in "%dir%"
+    exit /b 1
+)
 echo Lua libs built successfully!
 endlocal

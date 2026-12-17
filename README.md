@@ -4,7 +4,7 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/dspace-group/dsV2Gshark)
 
 > [!IMPORTANT]
-**Wireshark 5.0 is currently not supported. We recommend to use the latest Wireshark 4.x release for now. A fix will be available in the next few weeks.**
+**Wireshark 5.0 requires a build newer than dsV2Gshark 2.0.1. Update the Lua scripts and native libraries together.**
 
 This Wireshark plugin allows to analyze and decode packets between electric vehicles (EV) and charging stations (EVSE), also known as V2G messages.  
 
@@ -66,6 +66,7 @@ The disclosure message is a UDP packet within the source port range 49152-65535 
 For TLS 1.3 decryption you have to provide different secrets: `CLIENT_HANDSHAKE_TRAFFIC_SECRET`, `SERVER_HANDSHAKE_TRAFFIC_SECRET`, `EXPORTER_SECRET`, `CLIENT_TRAFFIC_SECRET_<number>`, `SERVER_TRAFFIC_SECRET_<number>`. You can send one UDP packet for each secret or combine the secrets in one UDP packet (separated by line breaks).  
 > [!NOTE]
 In order to autodecrypt charging sessions using non-GUI versions of Wireshark (e.g. tshark), the full PCAP must be parsed twice. This is because there is no matching redissection trigger available in the Wireshark API.
+Use the same `-o tls.keylog_file:<private-file>` on both runs if your temporary directory is the shared `/tmp`. TShark does not automatically load a key log from that directory or persist the temporary path in your profile.
 
 ### Wireshark I/O Graph
 This optional feature updates the Wireshark I/O Graph preferences to display a V2G session. The graph can be accessed via 'Statistics' -> 'I/O Graphs' (shortcut: Alt + S + I).  
@@ -99,21 +100,28 @@ Precompiled archives are available at [GitHub Releases](https://github.com/dspac
 1. Install prerequisites
    - Windows: Wireshark (64-bit) must be installed. The build script uses MinGW (e.g. via Git Bash).
    - Linux: `sudo apt install make gcc g++` (or equivalent for your distro)
-   - macOS: `brew install gnutls lua@5.4`
-2. Build the v2g library
-   - Windows: `V2G_Libraries/v2gLib/build_for_ws.bat "C:\Program Files\Wireshark"`
-   - Linux: `V2G_Libraries/v2gLib/build_all_linux.sh`
-   - macOS: `V2G_Libraries/v2gLib/build_macos.sh`
+   - macOS: Xcode Command Line Tools. The module uses Wireshark's Lua and GnuTLS at runtime.
+2. Build the v2g library from `V2G_Libraries/v2gLib/`
+   - Windows: `build_for_ws.bat "C:\Program Files\Wireshark"` (run once per Wireshark installation)
+   - Linux: `bash build_all_linux.sh`
+   - macOS: `bash build_macos.sh`
 3. Optional: Build the Battery Data Exchange library. Requires [Rust](https://www.rust-lang.org/tools/install) to be installed.
-   ```
-   cd V2G_Libraries/battery-data-exchange
-   cargo xtask ci
-   ```
+   From `V2G_Libraries/battery-data-exchange/`, run `cargo xtask ci` for Lua 5.4 (Wireshark 4.4 and 4.6).
+   For Lua 5.5 (Wireshark 5.0), build a separate module:
+   - Linux/macOS: `cargo build --release --no-default-features --features lua55 --target-dir target/lua55`
+   - Windows (PowerShell with MinGW on PATH):
+     ```powershell
+     rustup target add x86_64-pc-windows-gnu
+     $env:LUA_LIB = 'C:\Program Files\Wireshark'
+     $env:LUA_LIB_NAME = 'lua'
+     cargo build --release --no-default-features --features lua55 --target x86_64-pc-windows-gnu
+     ```
 4. Install the plugin
    Copy the build output to your Wireshark plugin directory:
    - `V2G_Libraries/v2gLib/bin/*` → Wireshark root directory (Windows) or `~/.local/lib/wireshark` (Linux/macOS)
    - `Wireshark/plugins/*` → `<Wireshark>/plugins` (Windows) or `~/.local/lib/wireshark/plugins` (Linux/macOS)
-   - If built: `battery_data_exchange.dll` / `.so` from `V2G_Libraries/battery-data-exchange/target/release/` → same location as v2gLib
+   - Optional Battery Data Exchange modules: copy next to v2gLib. For Lua 5.4, use `target/release/battery_data_exchange.dll` (Windows) or rename `target/release/libbattery_data_exchange.so` (`.dylib` on macOS) to `battery_data_exchange.so`.
+   - For Lua 5.5, rename `target/x86_64-pc-windows-gnu/release/battery_data_exchange.dll` to `battery_data_exchange_55.dll` or `target/lua55/release/libbattery_data_exchange.so` (`.dylib` on macOS) to `battery_data_exchange_55.so`.
 
 
 ## Limitations
@@ -129,7 +137,7 @@ Precompiled archives are available at [GitHub Releases](https://github.com/dspac
 - We appreciate all contributions, from reporting bugs to implementing new features
 
 ## Further notes
-- This plugin was built with Wireshark 4.6.7 and 4.2.6
+- Windows builds target Wireshark 4.2.6, 4.6.10 and 5.0.1.
 - The EXI decoding is based on [cbExiGen](https://github.com/EVerest/cbexigen)
 
 ## Troubleshooting

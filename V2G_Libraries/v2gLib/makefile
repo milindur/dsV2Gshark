@@ -21,7 +21,9 @@ BINARY_OUT = $(BINARY_DIR_OUT)/$(BINARY_OUT_NAME)
 FLAGS_COMMON = -Wall -O3 -MP -MD -fPIC
 FLAGS_LIB = -shared -static-libstdc++ -static-libgcc
 
-IFLAGS = $(IFLAGS_LUA) -I"../Third_Party/zlib/include" -I"../Third_Party/libxml2/include/libxml2" -I"../Third_Party/GnuTLS/include"
+# Wireshark 5 forwards zlib1.dll exports to z.dll. Use the import table
+# instead of MinGW's range-limited runtime fixups for direct calls.
+IFLAGS = $(IFLAGS_LUA) -DZLIB_DLL -I"../Third_Party/zlib/include" -I"../Third_Party/libxml2/include/libxml2" -I"../Third_Party/GnuTLS/include"
 LFLAGS = $(LFLAGS_LUA) -lzlib1 -lxml2 -lgnutls-30 -lzlib1 -L"../Third_Party/lua/bin" $(LFLAGS_WIRESHARK_DIR)
 
 # CBV2G

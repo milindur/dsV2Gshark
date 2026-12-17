@@ -21,19 +21,50 @@ jobs:
       run: |
         build_for_ws.bat "C:\Program Files\Wireshark"
 
-    - name: Install Wireshark latest
+    - name: Install Wireshark 4.6.10
       run: |
         choco uninstall wireshark -y
-        choco install wireshark -y --no-progress
+        choco install wireshark --version=4.6.10 -y --no-progress
 
-    - name: Build v2gLibs for Wireshark latest
+    - name: Build v2gLibs for Wireshark 4.6.10
       shell: cmd 
       working-directory: ./V2G_Libraries/v2gLib
       run: |
         build_for_ws.bat "C:\Program Files\Wireshark"
 
+    - name: Extract Wireshark 5.0.1
+      run: |
+        Invoke-WebRequest https://www.wireshark.org/download/win64/all-versions/Wireshark-5.0.1-x64.exe -OutFile ws5.exe
+        if ((Get-FileHash ws5.exe).Hash -ne '7663c5ee8e7d3b4155ff165916c7948866d7d5743cb76a962e9640171776f56b') {
+          throw 'Wireshark installer checksum mismatch'
+        }
+        7z x -y "-o$env:RUNNER_TEMP\ws5" ws5.exe
+
+    - name: Build v2gLib for Wireshark 5.0.1
+      shell: cmd
+      working-directory: ./V2G_Libraries/v2gLib
+      run: build_for_ws.bat "%RUNNER_TEMP%\ws5"
+
+    - name: Check zlib DLL imports for Wireshark 5
+      working-directory: ./V2G_Libraries/v2gLib
+      run: |
+        # A direct call can pass a smoke test and still overflow at another DLL load address.
+        $imports = nm -u ./obj/src/Utils.o
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        foreach ($symbol in 'inflateInit_', 'inflate', 'inflateEnd') {
+          if (!($imports -match ("\b__imp_" + $symbol + '$'))) {
+            throw "Expected a DLL import for $symbol"
+          }
+        }
+
     - name: Build battery-data-exchange
-      run: cargo xtask ci
+      run: |
+        cargo xtask ci
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        rustup target add x86_64-pc-windows-gnu
+        $env:LUA_LIB = "$env:RUNNER_TEMP\ws5"
+        $env:LUA_LIB_NAME = 'lua'
+        cargo build --release --no-default-features --features lua55 --target x86_64-pc-windows-gnu
       working-directory: ./V2G_Libraries/battery-data-exchange/
 
     - name: Build Installer
@@ -52,11 +83,37 @@ jobs:
       run: |
           mkdir artifact_dir
           cp ./V2G_Libraries/v2gLib/bin/* ./artifact_dir/
-          cp ./V2G_Libraries/battery-data-exchange/target/release/battery_data_exchange.dll ./artifact_dir/
+          cp ./Wireshark/battery_data_exchange*.dll ./artifact_dir/
           mkdir artifact_dir/plugins
           cp ./Wireshark/plugins/* ./artifact_dir/plugins/
           cp ./LICENSE ./artifact_dir/dsV2Gshark_LICENSE.txt
           cp ./README.md ./artifact_dir/dsV2Gshark_README.txt
+
+    - name: Check EXI, Battery Data and TLS decoding with Wireshark 5
+      run: |
+        $ws = "$env:RUNNER_TEMP\ws5"
+        Copy-Item ./artifact_dir/*.dll $ws
+        Copy-Item ./artifact_dir/plugins/*.lua "$ws\plugins"
+        $capture = './Wireshark/dsV2Gshark_examples/ISO-2_DC_BatteryDataExchange_DS5366_RiseV2G.pcapng'
+        $decoded = & "$ws\tshark.exe" -r $capture -T fields -e v2gmsg.msgname -e v2gvasbatterydata.field.value.soc
+        if ($LASTEXITCODE -or !($decoded -match '^SessionSetupReq\s') -or !($decoded -match '^\s+50$')) {
+          throw 'Expected SessionSetupReq and battery SoC in the example capture'
+        }
+        $env:TEMP = (New-Item -ItemType Directory "$env:RUNNER_TEMP\v2g-tls").FullName
+        $env:WIRESHARK_CONFIG_DIR = "$env:TEMP\Wireshark"
+        New-Item -ItemType Directory $env:WIRESHARK_CONFIG_DIR | Out-Null
+        Copy-Item ./Wireshark/profiles $env:WIRESHARK_CONFIG_DIR -Recurse
+        $capture = './Wireshark/dsV2Gshark_examples/ISO-20_TLS13_DC_DS5366_Josev.pcapng'
+        # The first pass writes the disclosed keys. Check both passes for Lua errors.
+        foreach ($pass in 1, 2) {
+          $decoded = & "$ws\tshark.exe" -C dsV2Gshark --color -r $capture -Y '_ws.lua.error or v2gmsg.xml' -T fields -e _ws.lua.error -e v2gmsg.msgname
+          if ($LASTEXITCODE -or ($decoded -match '^\S')) {
+            throw "TLS dissection failed on pass $pass"
+          }
+        }
+        if (!($decoded -match '^\tSessionSetupReq$')) {
+          throw 'Expected decrypted SessionSetupReq in the TLS 1.3 capture'
+        }
 
     - name: Upload Win64 Files
       uses: actions/upload-artifact@v4
@@ -76,7 +133,9 @@ jobs:
       working-directory: ./V2G_Libraries/v2gLib/
 
     - name: Build battery-data-exchange
-      run: cargo xtask ci
+      run: |
+        cargo xtask ci
+        cargo build --release --no-default-features --features lua55 --target-dir target/lua55
       working-directory: ./V2G_Libraries/battery-data-exchange/
 
     - name: Prepare Artifact Directory
@@ -84,6 +143,7 @@ jobs:
           mkdir artifact_dir
           cp ./V2G_Libraries/v2gLib/bin/* ./artifact_dir/
           cp ./V2G_Libraries/battery-data-exchange/target/release/libbattery_data_exchange.so ./artifact_dir/battery_data_exchange.so
+          cp ./V2G_Libraries/battery-data-exchange/target/lua55/release/libbattery_data_exchange.so ./artifact_dir/battery_data_exchange_55.so
           mkdir artifact_dir/plugins
           cp ./Wireshark/plugins/* ./artifact_dir/plugins/
           cp ./LICENSE ./artifact_dir/dsV2Gshark_LICENSE.txt
@@ -113,13 +173,14 @@ jobs:
 
     - name: Build Libraries
       run: |
-        brew install lua@5.4
         chmod +x ./build_macos.sh
         ./build_macos.sh
       working-directory: ./V2G_Libraries/v2gLib/
 
     - name: Build battery-data-exchange
-      run: cargo xtask ci
+      run: |
+        cargo xtask ci
+        cargo build --release --no-default-features --features lua55 --target-dir target/lua55
       working-directory: ./V2G_Libraries/battery-data-exchange/
 
     - name: Prepare Artifact Directory
@@ -127,6 +188,7 @@ jobs:
           mkdir artifact_dir
           cp ./V2G_Libraries/v2gLib/bin/* ./artifact_dir/
           cp ./V2G_Libraries/battery-data-exchange/target/release/libbattery_data_exchange.dylib ./artifact_dir/battery_data_exchange.so
+          cp ./V2G_Libraries/battery-data-exchange/target/lua55/release/libbattery_data_exchange.dylib ./artifact_dir/battery_data_exchange_55.so
           mkdir artifact_dir/plugins
           cp ./Wireshark/plugins/* ./artifact_dir/plugins/
           cp ./LICENSE ./artifact_dir/dsV2Gshark_LICENSE.txt

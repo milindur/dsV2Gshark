@@ -69,7 +69,7 @@ Source: "..\Wireshark\plugins\v2gtlssecret.lua"; DestDir: "{app}\plugins"; Flags
 Source: "..\Wireshark\plugins\v2ghpscs.lua"; DestDir: "{app}\plugins"; Flags: ignoreversion recursesubdirs; Components: plugin/hpav_v2g_diagnostic
 Source: "..\Wireshark\v2gLib*.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Components: plugin/decoder
 Source: "..\Wireshark\plugins\v2gvasbatterydata.lua"; DestDir: "{app}\plugins"; Flags: ignoreversion recursesubdirs; Components: plugin/battery_data_exchange
-Source: "..\Wireshark\battery_data_exchange.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Components: plugin/battery_data_exchange
+Source: "..\Wireshark\battery_data_exchange*.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Components: plugin/battery_data_exchange
 Source: "..\Wireshark\plugins\v2gexamples.lua"; DestDir: "{app}\plugins"; Flags: ignoreversion recursesubdirs; Components: examples
 Source: "..\Wireshark\dsV2Gshark_examples\*.pcap"; DestDir: "{app}\dsV2Gshark_examples"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist; Components: examples
 Source: "..\Wireshark\dsV2Gshark_examples\*.pcapng"; DestDir: "{app}\dsV2Gshark_examples"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist; Components: examples

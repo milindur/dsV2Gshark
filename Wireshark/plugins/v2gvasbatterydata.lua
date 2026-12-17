@@ -16,7 +16,7 @@ local p_vasbatterydata_info = {
 }
 set_plugin_info(p_vasbatterydata_info)
 
-local min_wireshark_version = "4.4.0" -- battery data lib is built for Lua 5.4
+local min_wireshark_version = "4.4.0"
 
 -- Diagnostics
 local f_diag = ProtoField.string("v2gvasbatterydata.diag", "Diagnostics")
@@ -82,6 +82,11 @@ p_vasbatterydata.experts = {ef_error_plugin, ef_warning_decoder, ef_error_diagno
 
 local function load_decoder_lib()
     local so_path = v2gcommon.get_plugins_file_path() .. "../battery_data_exchange"
+    if _VERSION == "Lua 5.5" then
+        so_path = so_path .. "_55"
+    elseif _VERSION ~= "Lua 5.4" then
+        return nil, "Unsupported Lua version: " .. _VERSION
+    end
     if not v2gcommon.is_windows() then
         so_path = so_path .. ".so"
     end

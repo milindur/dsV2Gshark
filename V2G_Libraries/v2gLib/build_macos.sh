@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # build default lib
-export IFLAGS_LUA=-I"../Third_Party/lua/lua-52/include" # 53 and 54 are compatible with 52
+export IFLAGS_LUA=-I"../Third_Party/lua/lua-52/include" # common Lua API for 5.2 through 5.5
 export BINARY_OUT_NAME=v2gLib.so
 make -f makefile_macos all
 if [ $? -ne 0 ]; then

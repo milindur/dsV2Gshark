@@ -9,6 +9,8 @@ copy "v2gLib\bin\v2gLib*.dll" "%~dp0..\Wireshark\"
 if %ERRORLEVEL% NEQ 0 goto :failed
 copy "battery-data-exchange\target\release\battery_data_exchange.dll" "%~dp0..\Wireshark\"
 if %ERRORLEVEL% NEQ 0 goto :failed
+copy "battery-data-exchange\target\x86_64-pc-windows-gnu\release\battery_data_exchange.dll" "%~dp0..\Wireshark\battery_data_exchange_55.dll"
+if %ERRORLEVEL% NEQ 0 goto :failed
 
 :: prepare installer readme
 cd "%~dp0"
